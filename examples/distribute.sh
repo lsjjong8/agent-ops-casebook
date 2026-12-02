@@ -66,6 +66,10 @@ done < "$LIST"
 CHANGED="$WORK/changed"; : > "$CHANGED"
 while IFS= read -r rel; do
   no_link_path "$DEST/files/$rel"
+  # 받을 자리에 폴더 같은 일반 파일이 아닌 것이 있으면 배포 구조가 깨진 것이다. 목록을 치우기 전에 멈춘다.
+  if [ -e "$DEST/files/$rel" ] && [ ! -f "$DEST/files/$rel" ]; then
+    echo "받을 자리가 일반 파일이 아니라 중단한다: $DEST/files/$rel" >&2; exit 1
+  fi
   cmp -s "$SRC/$rel" "$DEST/files/$rel" 2>/dev/null || printf '%s\n' "$rel" >> "$CHANGED"
 done < "$LIST"
 WROTE="$(wc -l < "$CHANGED" | tr -d ' ')"
@@ -80,7 +84,11 @@ rm -f "$DEST/MANIFEST.md"   # 배포 도중에는 목록이 없다 = 아직 다 
 while IFS= read -r rel; do
   mkdir -p "$DEST/files/$(dirname "$rel")"
   no_link_path "$DEST/files/$rel"
-  cp "$SRC/$rel" "$DEST/files/$rel"
+  # 기존 파일에 바로 쓰지 않고 새 임시 파일에 쓴 뒤 이름을 바꾼다.
+  # 기존 파일이 폴더 밖 파일과 하드 링크로 이어져 있어도 그 파일은 바뀌지 않는다.
+  t="$(mktemp "$(dirname "$DEST/files/$rel")/.copy.XXXXXX")"
+  cp "$SRC/$rel" "$t"
+  mv -f "$t" "$DEST/files/$rel"
 done < "$CHANGED"
 
 TMP="$(mktemp "$DEST/.MANIFEST.XXXXXX")"
